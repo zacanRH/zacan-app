@@ -25,16 +25,19 @@ html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-syst
 #dica button{border:0;border-radius:9px;padding:9px 12px;font:inherit;font-weight:600;cursor:pointer}
 #inst{background:#fff;color:#02305d}#fechar{background:transparent;color:#fff;font-size:20px;padding:4px 8px}
 #erro{display:none;padding:28px;text-align:center}
+#ndica{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:4;background:#fff;color:#0b2540;border:1px solid #d6e2ef;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.4;display:none;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(2,48,93,.18);max-width:520px;margin:0 auto}
+#ndica.on{display:flex}#ndica span{flex:1}#ndica button{border:0;border-radius:9px;padding:9px 12px;font:inherit;font-weight:600;cursor:pointer}#nsim{background:#035c9e;color:#fff}#nnao{background:transparent;color:#5b6b7c;font-size:20px;padding:4px 8px}
 </style>
 </head>
 <body>
 <div id="ld"><img src="icon-192.png" alt=""><div class="giro"></div><p>Abrindo o Zacan DP…</p></div>
 <iframe id="app" title="Zacan DP" allow="clipboard-write; fullscreen; camera"></iframe>
 <div id="erro"></div>
+<div id="ndica"><span>🔔 Quer receber um aviso quando chegar algo novo no Zacan (requerimentos, lançamentos, admissões)?</span><button id="nsim">Ativar notificações</button><button id="nnao" aria-label="Agora não">×</button></div>
 <div id="dica"><span id="dtxt"></span><button id="inst" hidden>Instalar</button><button id="fechar" aria-label="Fechar">×</button></div>
 <script>
 /* >>> COLE AQUI, entre as aspas, o link do sistema (o que termina em /exec): */
-const LINK = "https://script.google.com/macros/s/AKfycbw_vX5kEpg4yobgVYS8dJA79rdqeEqoz2elQ9qRnUVCtOyEW3Y7sdhcmNyHCt4xGWf2VA/exec";
+const LINK = "COLE_AQUI_O_LINK_DO_SISTEMA";
 /* <<< não precisa mexer em mais nada abaixo */
 
 const f = document.getElementById('app'), ld = document.getElementById('ld');
@@ -52,16 +55,36 @@ addEventListener('message', e => { if (e.data && e.data.zacan === 'recarregar') 
 /* sem internet */
 addEventListener('online', () => { if (!f.src) abrir(); });
 
+/* notificações: o sistema avisa quando chega algo novo; aqui vira número no ícone e aviso do aparelho */
+const temNotif = 'Notification' in window, ndica = document.getElementById('ndica');
+const doSistema = o => /\.googleusercontent\.com$/.test(o) || o === 'https://script.google.com';
+function numero(n) { document.title = (n ? '(' + n + ') ' : '') + 'Zacan DP'; try { if (navigator.setAppBadge) { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (e) {} }
+function avisar(lista) {
+  if (!temNotif || Notification.permission !== 'granted' || !lista.length) return;
+  if (document.visibilityState === 'visible' && document.hasFocus()) return; /* com o app na frente, o sino do sistema já mostra */
+  const itens = lista.length > 3 ? [{ id: 'varios', t: lista.length + ' novidades no Zacan DP', b: lista.slice(0, 3).map(x => x.t).join(' · ') }] : lista;
+  const mostra = r => itens.forEach(x => { const o = { body: x.b || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'zacan-' + x.id }; if (r) r.showNotification(x.t, o); else new Notification(x.t, o); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(mostra).catch(() => { try { mostra(null); } catch (e) {} }); else { try { mostra(null); } catch (e) {} }
+}
+addEventListener('message', e => {
+  const d = e.data; if (!d || d.zacan !== 'notif' || !doSistema(e.origin)) return;
+  numero(+d.total || 0); avisar(Array.isArray(d.novos) ? d.novos : []);
+  if (temNotif && Notification.permission === 'default' && localStorage.getItem('zacan-ndica') !== '1') ndica.classList.add('on');
+});
+document.getElementById('nsim').onclick = async () => { ndica.classList.remove('on'); try { const r = await Notification.requestPermission(); if (r === 'granted' && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then(x => x.showNotification('Notificações ativadas', { body: 'Você vai receber um aviso quando chegar algo novo no Zacan DP.', icon: 'icon-192.png', tag: 'zacan-ok' })); } catch (e) {} localStorage.setItem('zacan-ndica', '1'); };
+document.getElementById('nnao').onclick = () => { ndica.classList.remove('on'); localStorage.setItem('zacan-ndica', '1'); };
+
 /* dica de instalação */
 const dica = document.getElementById('dica'), dtxt = document.getElementById('dtxt'), inst = document.getElementById('inst');
 const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const celular = ios || /android|mobile/i.test(navigator.userAgent);
 const jaFechou = () => localStorage.getItem('zacan-dica') === '1';
 document.getElementById('fechar').onclick = () => { dica.classList.remove('on'); localStorage.setItem('zacan-dica', '1'); };
 let pedido = null;
 addEventListener('beforeinstallprompt', e => {
   e.preventDefault(); pedido = e;
-  if (!instalado && !jaFechou()) { dtxt.textContent = 'Instale o Zacan DP no celular para abrir como aplicativo.'; inst.hidden = false; dica.classList.add('on'); }
+  if (!instalado && !jaFechou()) { dtxt.textContent = celular ? 'Instale o Zacan DP no celular para abrir como aplicativo.' : 'Instale o Zacan DP neste computador para abrir como programa, com ícone próprio.'; inst.hidden = false; dica.classList.add('on'); }
 });
 inst.onclick = async () => { if (!pedido) return; pedido.prompt(); await pedido.userChoice; pedido = null; dica.classList.remove('on'); };
 if (ios && !instalado && !jaFechou()) {
